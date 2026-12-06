@@ -22,10 +22,8 @@ pub static JOIN_REQ: Mutex<Option<String>> = Mutex::new(None);
 pub static LEAVE_REQ: AtomicBool = AtomicBool::new(false);
 
 /// `id -> (display name, persistent key)` as told by the server.
-pub static ROSTER: LazyLock<Mutex<HashMap<u64, (String, String)>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-pub static KEY_OF: LazyLock<Mutex<HashMap<u64, String>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+pub static ROSTER: LazyLock<Mutex<HashMap<u64, (String, String)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+pub static KEY_OF: LazyLock<Mutex<HashMap<u64, String>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[derive(Clone)]
 pub struct Pref {
@@ -34,8 +32,7 @@ pub struct Pref {
     pub muted: bool,
 }
 /// Persistent per-player settings, keyed by the player's public key.
-pub static PREFS: LazyLock<Mutex<HashMap<String, Pref>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+pub static PREFS: LazyLock<Mutex<HashMap<String, Pref>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub static GROUP_INPUT: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
 pub static MY_GROUP: AtomicU64 = AtomicU64::new(0);
@@ -84,18 +81,17 @@ pub struct ServerState {
     pub group_info: HashMap<u64, GroupInfo>,
     pub seq: u64,
 }
-pub static SERVER: LazyLock<Mutex<ServerState>> = LazyLock::new(|| {
-    Mutex::new(ServerState {
-        member_of: HashMap::new(),
-        groups: HashMap::new(),
-        group_info: HashMap::new(),
-        seq: 0,
-    })
-});
+pub static SERVER: LazyLock<Mutex<ServerState>> =
+    LazyLock::new(|| Mutex::new(ServerState { member_of: HashMap::new(), groups: HashMap::new(), group_info: HashMap::new(), seq: 0 }));
 
 pub fn group_id(name: &str, password: &str) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
-    for &b in name.as_bytes().iter().chain(&[0]).chain(password.as_bytes()) {
+    for &b in name
+        .as_bytes()
+        .iter()
+        .chain(&[0])
+        .chain(password.as_bytes())
+    {
         h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
     }
     h
@@ -106,7 +102,9 @@ pub fn svc_dir() -> Option<String> {
     let home = std::env::var("USERPROFILE")
         .or_else(|_| std::env::var("HOME"))
         .ok()?;
-    let dir = std::path::Path::new(&home).join("Downloads").join("Simple Voice Chat");
+    let dir = std::path::Path::new(&home)
+        .join("Downloads")
+        .join("Simple Voice Chat");
     if std::fs::create_dir_all(&dir).is_err() {
         return None;
     }
@@ -127,16 +125,11 @@ pub fn load_prefs() {
     let mut prefs = PREFS.lock();
     for line in text.lines() {
         let mut parts = line.splitn(4, '\t');
-        let (Some(key), Some(vol), Some(muted), Some(name)) =
-            (parts.next(), parts.next(), parts.next(), parts.next())
-        else {
+        let (Some(key), Some(vol), Some(muted), Some(name)) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
             continue;
         };
         if let (Ok(volume), Ok(muted)) = (vol.parse::<f32>(), muted.parse::<u8>()) {
-            prefs.insert(
-                key.to_string(),
-                Pref { name: name.to_string(), volume: volume.clamp(0.0, 2.0), muted: muted != 0 },
-            );
+            prefs.insert(key.to_string(), Pref { name: name.to_string(), volume: volume.clamp(0.0, 2.0), muted: muted != 0 });
         }
     }
 }
@@ -167,11 +160,10 @@ pub fn parse_roster(text: &str) {
         if let Ok(id) = id.parse::<u64>() {
             roster.insert(id, (name.to_string(), key.to_string()));
             keys.insert(id, key.to_string());
-            PREFS.lock().entry(key.to_string()).or_insert(Pref {
-                name: name.to_string(),
-                volume: 1.0,
-                muted: false,
-            });
+            PREFS
+                .lock()
+                .entry(key.to_string())
+                .or_insert(Pref { name: name.to_string(), volume: 1.0, muted: false });
         }
     }
 }
@@ -179,7 +171,10 @@ pub fn parse_roster(text: &str) {
 pub fn volume_of(id: u64) -> f32 {
     let keys = KEY_OF.lock();
     let Some(key) = keys.get(&id) else { return 1.0 };
-    PREFS.lock().get(key).map_or(1.0, |p| if p.muted { 0.0 } else { p.volume })
+    PREFS
+        .lock()
+        .get(key)
+        .map_or(1.0, |p| if p.muted { 0.0 } else { p.volume })
 }
 
 pub fn mark_speaking(id: u64) {
@@ -208,7 +203,10 @@ pub fn parse_group_members(text: &str) {
 }
 
 pub fn player_name(id: u64) -> String {
-    ROSTER.lock().get(&id).map_or_else(|| format!("{id}"), |(name, _)| name.clone())
+    ROSTER
+        .lock()
+        .get(&id)
+        .map_or_else(|| format!("{id}"), |(name, _)| name.clone())
 }
 
 pub fn speaking_text() -> String {
@@ -220,7 +218,11 @@ pub fn speaking_text() -> String {
                 return None;
             }
             let roster = ROSTER.lock();
-            Some(roster.get(id).map_or_else(|| format!("{id}"), |(n, _)| n.clone()))
+            Some(
+                roster
+                    .get(id)
+                    .map_or_else(|| format!("{id}"), |(n, _)| n.clone()),
+            )
         })
         .collect();
     if SELF_SPEAKING.load(Ordering::Relaxed) {

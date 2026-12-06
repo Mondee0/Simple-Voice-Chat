@@ -7,10 +7,10 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, Stream, StreamConfig};
 use parking_lot::Mutex;
 use std::collections::{HashMap, VecDeque};
-use weft_sdk::{info, warn};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+use weft_sdk::{info, warn};
 
 pub struct Audio {
     state: Arc<Mutex<Engine>>,
@@ -50,7 +50,11 @@ pub fn device_label(input: bool) -> String {
     let host = cpal::default_host();
     let default = if input { host.default_input_device() } else { host.default_output_device() };
     default
-        .and_then(|d| d.description().ok().map(|description| description.name().to_string()))
+        .and_then(|d| {
+            d.description()
+                .ok()
+                .map(|description| description.name().to_string())
+        })
         .unwrap_or_else(|| "none".into())
 }
 
@@ -171,7 +175,8 @@ impl Audio {
                 let devices = if input { host.input_devices() } else { host.output_devices() };
                 devices.ok().and_then(|ds| {
                     ds.into_iter().find(|d| {
-                        d.description().map_or(false, |desc| desc.name() == wanted.as_str())
+                        d.description()
+                            .map_or(false, |desc| desc.name() == wanted.as_str())
                     })
                 })
             } else if input {
@@ -193,21 +198,12 @@ impl Audio {
         let out_format = out_supported.sample_format();
         let out_cfg: StreamConfig = out_supported.into();
 
-        let engine = Arc::new(Mutex::new(Engine::new(
-            in_cfg.sample_rate,
-            in_cfg.channels,
-            out_cfg.sample_rate,
-        )));
+        let engine = Arc::new(Mutex::new(Engine::new(in_cfg.sample_rate, in_cfg.channels, out_cfg.sample_rate)));
         let error = |e| warn!("simple_voice_chat audio: {e}");
 
         let mic = engine.clone();
         let in_stream = match in_format {
-            SampleFormat::F32 => input.build_input_stream(
-                in_cfg,
-                move |data: &[f32], _| mic.lock().push_input(data),
-                error.clone(),
-                None,
-            ),
+            SampleFormat::F32 => input.build_input_stream(in_cfg, move |data: &[f32], _| mic.lock().push_input(data), error.clone(), None),
             SampleFormat::I16 => input.build_input_stream(
                 in_cfg,
                 move |data: &[i16], _| {
@@ -224,12 +220,9 @@ impl Audio {
         let ears = engine.clone();
         let channels = out_cfg.channels as usize;
         let out_stream = match out_format {
-            SampleFormat::F32 => output.build_output_stream(
-                out_cfg,
-                move |data: &mut [f32], _| ears.lock().render(data, channels),
-                error.clone(),
-                None,
-            ),
+            SampleFormat::F32 => {
+                output.build_output_stream(out_cfg, move |data: &mut [f32], _| ears.lock().render(data, channels), error.clone(), None)
+            }
             SampleFormat::I16 => output.build_output_stream(
                 out_cfg,
                 move |data: &mut [i16], _| {
@@ -259,8 +252,12 @@ impl Audio {
             })
             .map_err(|e| format!("audio thread: {e}"))?;
 
-        in_stream.play().map_err(|e| format!("microphone start: {e}"))?;
-        out_stream.play().map_err(|e| format!("playback start: {e}"))?;
+        in_stream
+            .play()
+            .map_err(|e| format!("microphone start: {e}"))?;
+        out_stream
+            .play()
+            .map_err(|e| format!("playback start: {e}"))?;
         Ok(Audio { state: engine, _streams: vec![in_stream, out_stream], run })
     }
 }
@@ -306,7 +303,8 @@ impl Engine {
             // Microphones often come in as interleaved stereo; average them to mono or the
             // resampler would hop between channels and turn speech into noise.
             for frame in data.chunks(channels) {
-                self.raw.push_back(frame.iter().sum::<f32>() / channels as f32);
+                self.raw
+                    .push_back(frame.iter().sum::<f32>() / channels as f32);
             }
         }
         while self.raw.len() > cap {
@@ -371,10 +369,13 @@ impl Engine {
         state::SELF_SPEAKING.store(speaking, std::sync::atomic::Ordering::Relaxed);
 
         if speaking {
-            state::OUTGOING.lock().push_back(codec::encode_frame(&self.frame));
+            state::OUTGOING
+                .lock()
+                .push_back(codec::encode_frame(&self.frame));
             self.seq = self.seq.wrapping_add(1);
             if self.recording_on && self.recording.len() < RATE as usize * 300 {
-                self.recording.extend(self.frame.iter().map(|s| (s * 32767.0) as i16));
+                self.recording
+                    .extend(self.frame.iter().map(|s| (s * 32767.0) as i16));
             }
         }
         self.filled = 0;
@@ -394,9 +395,7 @@ impl Engine {
         if group != my_group && !(my_group != 0 && group == 0) {
             return;
         }
-        let (Some(x), Some(y), Some(z)) =
-            (codec::get_f32(bytes, 24), codec::get_f32(bytes, 28), codec::get_f32(bytes, 32))
-        else {
+        let (Some(x), Some(y), Some(z)) = (codec::get_f32(bytes, 24), codec::get_f32(bytes, 28), codec::get_f32(bytes, 32)) else {
             return;
         };
         let Some(count) = codec::get_u16(bytes, 36) else { return };
@@ -429,7 +428,8 @@ impl Engine {
             s.samples.pop_front();
         }
         if self.recording_on && self.recording.len() < RATE as usize * 300 {
-            self.recording.extend(frame.iter().map(|v| (v * 32767.0) as i16));
+            self.recording
+                .extend(frame.iter().map(|v| (v * 32767.0) as i16));
         }
         state::mark_speaking(speaker);
     }
@@ -471,11 +471,7 @@ impl Engine {
             if atten <= 0.0 || s.samples.len() < 640 {
                 continue;
             }
-            let pan = if dist > 0.001 {
-                ((dx * yaw.cos() + dz * yaw.sin()) / dist).clamp(-1.0, 1.0)
-            } else {
-                0.0
-            };
+            let pan = if dist > 0.001 { ((dx * yaw.cos() + dz * yaw.sin()) / dist).clamp(-1.0, 1.0) } else { 0.0 };
             let left_gain = (1.0 - pan).max(0.0);
             let right_gain = (1.0 + pan).max(0.0);
             let gain = atten * s.volume * master;

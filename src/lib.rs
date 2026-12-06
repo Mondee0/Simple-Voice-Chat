@@ -101,7 +101,11 @@ fn send_groups(w: &World) {
         .map(|(id, members)| (*id, members.iter().copied().collect()))
         .collect();
     for (_, members) in groups {
-        let list = members.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+        let list = members
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
         for id in members {
             w.send(id, &GROUP_MEMBERS, &list);
         }
@@ -115,15 +119,7 @@ fn send_public_groups(w: &World) {
         server
             .group_info
             .iter()
-            .map(|(id, info)| {
-                format!(
-                    "{}|{}|{}|{}",
-                    id,
-                    info.name,
-                    u8::from(info.password),
-                    info.kind
-                )
-            })
+            .map(|(id, info)| format!("{}|{}|{}|{}", id, info.name, u8::from(info.password), info.kind))
             .collect::<Vec<_>>()
             .join(";")
     };
@@ -156,14 +152,7 @@ fn network(r: &mut Registry) {
         let seq = server.seq as u32;
         let group = *server.member_of.get(&id).unwrap_or(&0);
         drop(server);
-        let packet = codec::wrap(
-            seq,
-            id,
-            w.dimension(),
-            group,
-            [pos.x as f32, pos.y as f32, pos.z as f32],
-            &bytes,
-        );
+        let packet = codec::wrap(seq, id, w.dimension(), group, [pos.x as f32, pos.y as f32, pos.z as f32], &bytes);
         if group != 0 {
             w.send(Who::All, &SPEAK, &packet);
         } else {
@@ -185,7 +174,11 @@ fn network(r: &mut Registry) {
         } else {
             let group = state::group_id(name, &format!("{password}:{kind}"));
             let server = state::SERVER.lock();
-            let taken = server.group_info.iter().find(|(_, info)| info.name == name).map(|(id, _)| *id);
+            let taken = server
+                .group_info
+                .iter()
+                .find(|(_, info)| info.name == name)
+                .map(|(id, _)| *id);
             if taken.is_some_and(|taken| taken != group) {
                 drop(server);
                 w.send(id, &GROUP_ERROR, &"That group needs a different password".to_string());
@@ -196,10 +189,9 @@ fn network(r: &mut Registry) {
             let mut server = state::SERVER.lock();
             server.member_of.insert(id, group);
             server.groups.entry(group).or_default().insert(id);
-            server.group_info.insert(
-                group,
-                state::GroupInfo { name: name.to_string(), password: !password.is_empty(), kind },
-            );
+            server
+                .group_info
+                .insert(group, state::GroupInfo { name: name.to_string(), password: !password.is_empty(), kind });
             drop(server);
             w.send(id, &GROUP_INFO, &format!("{group}|{name}"));
             w.send(id, &GROUP_ERROR, &String::new());
@@ -344,9 +336,7 @@ fn client(r: &mut Registry) {
         });
     });
     r.hud_element(&MIC_HUD, hud_anchor::BOTTOM_RIGHT, 0, |ui| {
-        ui.icons("mic", 1, |_| {
-            if state::SELF_SPEAKING.load(Ordering::Relaxed) { 1.0 } else { -1.0 }
-        });
+        ui.icons("mic", 1, |_| if state::SELF_SPEAKING.load(Ordering::Relaxed) { 1.0 } else { -1.0 });
     });
     r.hud_element(&GROUP_FACES, hud_anchor::TOP_LEFT, 0, |ui| {
         if state::MY_GROUP.load(Ordering::Relaxed) == 0 {
@@ -390,35 +380,23 @@ fn main_menu(r: &mut Registry) {
                 });
             });
             ui.row(S::row().gap(2.0), |ui| {
-                ui.icon_button(
-                    "simple_voice_chat:gui/mic_on", 10.0, 10.0,
-                    S::default().tooltip("simple_voice_chat.icon_mic"),
-                    |_| MUTED.set(!MUTED.get()),
-                );
-                ui.icon_button(
-                    "core:gui/icon_sound", 10.0, 10.0,
-                    S::default().tooltip("simple_voice_chat.icon_echo"),
-                    |_| ECHO.set(!ECHO.get()),
-                );
-                ui.icon_button(
-                    "base:gui/icon_settings", 10.0, 10.0,
-                    S::default().tooltip("simple_voice_chat.icon_settings"),
-                    |c| { c.client().menu_open(&SETTINGS_MENU); },
-                );
+                ui.icon_button("simple_voice_chat:gui/mic_on", 10.0, 10.0, S::default().tooltip("simple_voice_chat.icon_mic"), |_| {
+                    MUTED.set(!MUTED.get())
+                });
+                ui.icon_button("core:gui/icon_sound", 10.0, 10.0, S::default().tooltip("simple_voice_chat.icon_echo"), |_| {
+                    ECHO.set(!ECHO.get())
+                });
+                ui.icon_button("base:gui/icon_settings", 10.0, 10.0, S::default().tooltip("simple_voice_chat.icon_settings"), |c| {
+                    c.client().menu_open(&SETTINGS_MENU);
+                });
                 ui.spacer();
-                ui.icon_button(
-                    "base:gui/led_off", 10.0, 10.0,
-                    S::default().tooltip("simple_voice_chat.icon_mute"),
-                    |_| MUTED.set(!MUTED.get()),
-                );
-                ui.icon_button(
-                    "core:gui/icon_search", 10.0, 10.0,
-                    S::default().tooltip("simple_voice_chat.icon_create"),
-                    |c| {
-                        *state::SELECTED_GROUP.lock() = None;
-                        c.client().menu_open(&CREATE_MENU);
-                    },
-                );
+                ui.icon_button("base:gui/led_off", 10.0, 10.0, S::default().tooltip("simple_voice_chat.icon_mute"), |_| {
+                    MUTED.set(!MUTED.get())
+                });
+                ui.icon_button("core:gui/icon_search", 10.0, 10.0, S::default().tooltip("simple_voice_chat.icon_create"), |c| {
+                    *state::SELECTED_GROUP.lock() = None;
+                    c.client().menu_open(&CREATE_MENU);
+                });
             });
         });
     });
@@ -444,23 +422,22 @@ fn create_menu(r: &mut Registry) {
             ui.input(&password, 24, S::default().w(200.0), |_, s| {
                 state::GROUP_INPUT.lock().1 = s.to_string();
             });
-            ui.button_content(S::default().w(200.0), 0, |_, _| {
-                GROUP_TYPE.store((GROUP_TYPE.load(Ordering::Relaxed) + 1) % 2, Ordering::Relaxed);
-            }, |ui| {
-                ui.text_bind(|_, out| {
-                    let text = if GROUP_TYPE.load(Ordering::Relaxed) == 0 {
-                        "Group Type: Normal"
-                    } else {
-                        "Group Type: Private"
-                    };
-                    out.text(text);
-                });
-            });
+            ui.button_content(
+                S::default().w(200.0),
+                0,
+                |_, _| {
+                    GROUP_TYPE.store((GROUP_TYPE.load(Ordering::Relaxed) + 1) % 2, Ordering::Relaxed);
+                },
+                |ui| {
+                    ui.text_bind(|_, out| {
+                        let text = if GROUP_TYPE.load(Ordering::Relaxed) == 0 { "Group Type: Normal" } else { "Group Type: Private" };
+                        out.text(text);
+                    });
+                },
+            );
             ui.button("simple_voice_chat.create", S::default().w(200.0), |c| {
                 let input = state::GROUP_INPUT.lock();
-                *state::JOIN_REQ.lock() = Some(format!(
-                    "{}|{}|{}", input.0, input.1, GROUP_TYPE.load(Ordering::Relaxed)
-                ));
+                *state::JOIN_REQ.lock() = Some(format!("{}|{}|{}", input.0, input.1, GROUP_TYPE.load(Ordering::Relaxed)));
                 drop(input);
                 *state::SELECTED_GROUP.lock() = None;
                 c.client().menu_open(&GROUP_MENU);
@@ -482,21 +459,22 @@ fn group_menu(r: &mut Registry) {
                 let groups = state::PUBLIC_GROUPS.lock().clone();
                 for group in groups {
                     let g = group.clone();
-                    let label = if group.password {
-                        format!("{}  (password)", group.name)
-                    } else {
-                        group.name.clone()
-                    };
-                    ui.button_content(S::default().w(210.0), 0, move |c, _| {
-                        *state::SELECTED_GROUP.lock() = Some((g.name.clone(), g.kind));
-                        if g.password {
-                            c.client().menu_open(&CREATE_MENU);
-                        } else {
-                            *state::JOIN_REQ.lock() = Some(format!("{}||{}", g.name, g.kind));
-                        }
-                    }, move |ui| {
-                        ui.text_bind(move |_, out| out.text(&label));
-                    });
+                    let label = if group.password { format!("{}  (password)", group.name) } else { group.name.clone() };
+                    ui.button_content(
+                        S::default().w(210.0),
+                        0,
+                        move |c, _| {
+                            *state::SELECTED_GROUP.lock() = Some((g.name.clone(), g.kind));
+                            if g.password {
+                                c.client().menu_open(&CREATE_MENU);
+                            } else {
+                                *state::JOIN_REQ.lock() = Some(format!("{}||{}", g.name, g.kind));
+                            }
+                        },
+                        move |ui| {
+                            ui.text_bind(move |_, out| out.text(&label));
+                        },
+                    );
                 }
                 ui.text_bind(|_, out| {
                     let error = state::GROUP_ERROR.lock().clone();
@@ -513,37 +491,25 @@ fn group_menu(r: &mut Registry) {
                 for id in members {
                     ui.row(S::row().gap(4.0).w(210.0).h(20.0), |ui| {
                         ui.image("simple_voice_chat:gui/head", 12.0, 12.0);
-                        let name = if id == self_id {
-                            settings::NAME.get()
-                        } else {
-                            state::player_name(id)
-                        };
+                        let name = if id == self_id { settings::NAME.get() } else { state::player_name(id) };
                         ui.text_bind(move |_, out| out.text(&name));
                     });
                 }
             }
             ui.row(S::row().gap(3.0), |ui| {
-                ui.icon_button(
-                    "simple_voice_chat:gui/mic_on", 10.0, 10.0,
-                    S::default().tooltip("simple_voice_chat.icon_mic"),
-                    |_| MUTED.set(!MUTED.get()),
-                );
-                ui.icon_button(
-                    "core:gui/icon_sound", 10.0, 10.0,
-                    S::default().tooltip("simple_voice_chat.icon_echo"),
-                    |_| ECHO.set(!ECHO.get()),
-                );
-                ui.icon_button(
-                    "base:gui/icon_settings", 10.0, 10.0,
-                    S::default().tooltip("simple_voice_chat.icon_settings"),
-                    |c| { c.client().menu_open(&SETTINGS_MENU); },
-                );
+                ui.icon_button("simple_voice_chat:gui/mic_on", 10.0, 10.0, S::default().tooltip("simple_voice_chat.icon_mic"), |_| {
+                    MUTED.set(!MUTED.get())
+                });
+                ui.icon_button("core:gui/icon_sound", 10.0, 10.0, S::default().tooltip("simple_voice_chat.icon_echo"), |_| {
+                    ECHO.set(!ECHO.get())
+                });
+                ui.icon_button("base:gui/icon_settings", 10.0, 10.0, S::default().tooltip("simple_voice_chat.icon_settings"), |c| {
+                    c.client().menu_open(&SETTINGS_MENU);
+                });
                 ui.spacer();
-                ui.icon_button(
-                    "simple_voice_chat:gui/leave", 12.0, 12.0,
-                    S::default().tooltip("simple_voice_chat.leave_group"),
-                    |_| state::LEAVE_REQ.store(true, Ordering::Relaxed),
-                );
+                ui.icon_button("simple_voice_chat:gui/leave", 12.0, 12.0, S::default().tooltip("simple_voice_chat.leave_group"), |_| {
+                    state::LEAVE_REQ.store(true, Ordering::Relaxed)
+                });
             });
         });
     });
@@ -560,15 +526,20 @@ fn settings_menu(r: &mut Registry) {
                 ui.slider(S::default().h(6.0), |_| VOLUME.get(), |_, value| VOLUME.set(value));
             });
             ui.row(S::row().gap(2.0), |ui| {
-                ui.button_content(S::default().w(105.0), 0, |_, _| AUTO_GAIN.set(!AUTO_GAIN.get()), |ui| {
-                    ui.text_bind(|_, out| {
-                        if AUTO_GAIN.get() {
-                            out.set("simple_voice_chat.gain_auto", &[]);
-                        } else {
-                            out.set("simple_voice_chat.gain_manual", &[]);
-                        }
-                    });
-                });
+                ui.button_content(
+                    S::default().w(105.0),
+                    0,
+                    |_, _| AUTO_GAIN.set(!AUTO_GAIN.get()),
+                    |ui| {
+                        ui.text_bind(|_, out| {
+                            if AUTO_GAIN.get() {
+                                out.set("simple_voice_chat.gain_auto", &[]);
+                            } else {
+                                out.set("simple_voice_chat.gain_manual", &[]);
+                            }
+                        });
+                    },
+                );
                 ui.panel("input", S::default().h(24.0).grow(), |ui| {
                     ui.text_bind(|_, out| {
                         let db = 20.0 * (MIC_GAIN.get() as f64).max(0.01).log10();
@@ -577,60 +548,78 @@ fn settings_menu(r: &mut Registry) {
                     ui.slider(S::default().h(8.0), |_| MIC_GAIN.get() / 3.0, |_, v| MIC_GAIN.set(v * 3.0));
                 });
             });
-            ui.button_content(S::default().w(220.0), 0, |_, _| SUPPRESS.set(!SUPPRESS.get()), |ui| {
-                ui.text_bind(|_, out| {
-                    if SUPPRESS.get() {
-                        out.set("simple_voice_chat.suppress_on", &[]);
-                    } else {
-                        out.set("simple_voice_chat.suppress_off", &[]);
-                    }
-                });
-            });
+            ui.button_content(
+                S::default().w(220.0),
+                0,
+                |_, _| SUPPRESS.set(!SUPPRESS.get()),
+                |ui| {
+                    ui.text_bind(|_, out| {
+                        if SUPPRESS.get() {
+                            out.set("simple_voice_chat.suppress_on", &[]);
+                        } else {
+                            out.set("simple_voice_chat.suppress_off", &[]);
+                        }
+                    });
+                },
+            );
             ui.row(S::row().gap(2.0), |ui| {
                 ui.icon_button("simple_voice_chat:gui/mic_on", 12.0, 12.0, S::default(), |_| {
                     MUTED.set(!MUTED.get());
                 });
-                ui.button_content(S::default().grow(), 0, |_, _| MODE.set((MODE.get() + 1) % 3), |ui| {
+                ui.button_content(
+                    S::default().grow(),
+                    0,
+                    |_, _| MODE.set((MODE.get() + 1) % 3),
+                    |ui| {
+                        ui.text_bind(|_, out| {
+                            let text = match MODE.get() {
+                                0 => "Activation Method: Voice",
+                                1 => "Activation Method: Push to talk",
+                                _ => "Activation Method: Always on",
+                            };
+                            out.text(text);
+                        });
+                    },
+                );
+            });
+            ui.button_content(
+                S::default().w(220.0),
+                0,
+                |_, _| {
+                    let next = match THRESHOLD.get() {
+                        t if t < 0.02 => 0.03,
+                        t if t < 0.05 => 0.08,
+                        _ => 0.01,
+                    };
+                    THRESHOLD.set(next);
+                },
+                |ui| {
                     ui.text_bind(|_, out| {
-                        let text = match MODE.get() {
-                            0 => "Activation Method: Voice",
-                            1 => "Activation Method: Push to talk",
-                            _ => "Activation Method: Always on",
+                        let text = match THRESHOLD.get() {
+                            t if t < 0.02 => "Voice Activation: Auto",
+                            t if t < 0.05 => "Voice Activation: Low",
+                            _ => "Voice Activation: High",
                         };
                         out.text(text);
                     });
-                });
-            });
-            ui.button_content(S::default().w(220.0), 0, |_, _| {
-                let next = match THRESHOLD.get() {
-                    t if t < 0.02 => 0.03,
-                    t if t < 0.05 => 0.08,
-                    _ => 0.01,
-                };
-                THRESHOLD.set(next);
-            }, |ui| {
-                ui.text_bind(|_, out| {
-                    let text = match THRESHOLD.get() {
-                        t if t < 0.02 => "Voice Activation: Auto",
-                        t if t < 0.05 => "Voice Activation: Low",
-                        _ => "Voice Activation: High",
-                    };
-                    out.text(text);
-                });
-            });
-            ui.progress_bind("voice_meter", S::default().h(20.0).w(220.0), |_| {
-                f32::from_bits(state::MIC_LEVEL.load(Ordering::Relaxed))
-            });
-            ui.button_content(S::default().w(220.0), 0, |_, _| AUDIO_3D.set((AUDIO_3D.get() + 1) % 3), |ui| {
-                ui.text_bind(|_, out| {
-                    let text = match AUDIO_3D.get() {
-                        0 => "3D Audio: Normal",
-                        1 => "3D Audio: Off",
-                        _ => "3D Audio: Reduced",
-                    };
-                    out.text(text);
-                });
-            });
+                },
+            );
+            ui.progress_bind("voice_meter", S::default().h(20.0).w(220.0), |_| f32::from_bits(state::MIC_LEVEL.load(Ordering::Relaxed)));
+            ui.button_content(
+                S::default().w(220.0),
+                0,
+                |_, _| AUDIO_3D.set((AUDIO_3D.get() + 1) % 3),
+                |ui| {
+                    ui.text_bind(|_, out| {
+                        let text = match AUDIO_3D.get() {
+                            0 => "3D Audio: Normal",
+                            1 => "3D Audio: Off",
+                            _ => "3D Audio: Reduced",
+                        };
+                        out.text(text);
+                    });
+                },
+            );
             ui.row(S::row().gap(2.0), |ui| {
                 ui.button("simple_voice_chat.select_mic", S::default().w(108.0), |c| {
                     c.client().menu_open(&DEVICE_MENU);
@@ -701,7 +690,10 @@ fn advanced_menu(r: &mut Registry) {
             };
             *UI_KEYS.lock() = keys.clone();
             for (i, key) in keys.iter().enumerate() {
-                let label = state::PREFS.lock().get(key).map_or_else(|| key.clone(), |p| p.name.clone());
+                let label = state::PREFS
+                    .lock()
+                    .get(key)
+                    .map_or_else(|| key.clone(), |p| p.name.clone());
                 ui.text_bind(move |_, out| {
                     if let Some((_, volume, muted)) = pref(i) {
                         let state = if muted { "muted" } else { "on" };

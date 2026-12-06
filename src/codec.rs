@@ -14,22 +14,14 @@ pub const FRAME: usize = 320; // 20 ms at 16 kHz
 pub fn encode(sample: f32) -> u8 {
     let s = sample.clamp(-1.0, 1.0);
     let magnitude = (s.abs().sqrt() * 127.0) as u8;
-    if s < 0.0 {
-        0x80 | magnitude
-    } else {
-        magnitude
-    }
+    if s < 0.0 { 0x80 | magnitude } else { magnitude }
 }
 
 /// Convert a companded byte back to an f32 sample in -1..1.
 pub fn decode(byte: u8) -> f32 {
     let magnitude = (byte & 0x7f) as f32 / 127.0;
     let value = magnitude * magnitude;
-    if byte & 0x80 != 0 {
-        -value
-    } else {
-        value
-    }
+    if byte & 0x80 != 0 { -value } else { value }
 }
 
 pub fn encode_frame(samples: &[f32; FRAME]) -> Vec<u8> {
@@ -64,16 +56,28 @@ pub fn put_u16(out: &mut Vec<u8>, v: u16) {
     out.extend_from_slice(&v.to_le_bytes());
 }
 pub fn get_u32(bytes: &[u8], at: usize) -> Option<u32> {
-    bytes.get(at..at + 4).and_then(|b| b.try_into().ok()).map(u32::from_le_bytes)
+    bytes
+        .get(at..at + 4)
+        .and_then(|b| b.try_into().ok())
+        .map(u32::from_le_bytes)
 }
 pub fn get_u64(bytes: &[u8], at: usize) -> Option<u64> {
-    bytes.get(at..at + 8).and_then(|b| b.try_into().ok()).map(u64::from_le_bytes)
+    bytes
+        .get(at..at + 8)
+        .and_then(|b| b.try_into().ok())
+        .map(u64::from_le_bytes)
 }
 pub fn get_f32(bytes: &[u8], at: usize) -> Option<f32> {
-    bytes.get(at..at + 4).and_then(|b| b.try_into().ok()).map(f32::from_le_bytes)
+    bytes
+        .get(at..at + 4)
+        .and_then(|b| b.try_into().ok())
+        .map(f32::from_le_bytes)
 }
 pub fn get_u16(bytes: &[u8], at: usize) -> Option<u16> {
-    bytes.get(at..at + 2).and_then(|b| b.try_into().ok()).map(u16::from_le_bytes)
+    bytes
+        .get(at..at + 2)
+        .and_then(|b| b.try_into().ok())
+        .map(u16::from_le_bytes)
 }
 
 /// Builds the packet sent by the server to listeners.
